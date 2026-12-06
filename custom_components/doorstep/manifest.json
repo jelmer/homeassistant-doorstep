@@ -2,6 +2,7 @@
   "domain": "doorstep",
   "name": "Doorstep",
   "after_dependencies": ["lovelace"],
+  "categories": ["productivity_information"],
   "codeowners": ["@jelmer"],
   "config_flow": true,
   "dependencies": ["http"],
