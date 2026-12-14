@@ -107,6 +107,22 @@ function element(tag, className, text) {
   return node;
 }
 
+function trackingUrl(raw) {
+  if (typeof raw !== "string") {
+    return undefined;
+  }
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return undefined;
+  }
+  return url.href;
+}
+
 // `2026-10-04` as midnight local time. `new Date("2026-10-04")` would be
 // midnight UTC, which is the day before in the Americas.
 function localDate(isoDate) {
@@ -261,9 +277,10 @@ class DoorstepParcelsCard extends HTMLElement {
 
   _parcel(parcel) {
     const status = STATUSES[parcel.status] ?? STATUSES.unknown;
-    const row = element(parcel.tracking_url ? "a" : "div", `parcel ${parcel.status}`);
-    if (parcel.tracking_url) {
-      row.href = parcel.tracking_url;
+    const url = trackingUrl(parcel.tracking_url);
+    const row = element(url ? "a" : "div", `parcel ${parcel.status}`);
+    if (url) {
+      row.href = url;
       row.target = "_blank";
       row.rel = "noopener noreferrer";
     }

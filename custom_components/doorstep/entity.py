@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.const import CONF_URL
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from yarl import URL
 
 from .api import Parcel, Pickup
 from .const import DOMAIN
@@ -37,6 +38,21 @@ def _iso(moment: datetime | None) -> str | None:
     return None if moment is None else moment.isoformat()
 
 
+def _safe_tracking_url(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in cleaned):
+        return None
+    try:
+        url = URL(cleaned)
+    except ValueError:
+        return None
+    if url.scheme not in ("http", "https") or not url.host:
+        return None
+    return cleaned
+
+
 def _pickup_attributes(pickup: Pickup | None) -> dict[str, Any] | None:
     if pickup is None:
         return None
@@ -56,7 +72,7 @@ def parcel_attributes(parcel: Parcel) -> dict[str, Any]:
         "carrier": parcel.carrier,
         "description": parcel.description,
         "merchant": parcel.merchant,
-        "tracking_url": parcel.tracking_url,
+        "tracking_url": _safe_tracking_url(parcel.tracking_url),
         "expected_arrival": (
             None
             if parcel.expected_arrival is None
