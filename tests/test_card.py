@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
 from http import HTTPStatus
+from pathlib import Path
 
+import pytest
 from homeassistant.components.lovelace import LovelaceData
 from homeassistant.components.lovelace.const import LOVELACE_DATA, MODE_STORAGE
 from homeassistant.components.lovelace.dashboard import LovelaceStorage
@@ -76,3 +81,125 @@ async def test_the_card_is_taken_off_the_list_again(hass: HomeAssistant) -> None
 async def test_registering_without_dashboards_does_nothing(hass: HomeAssistant) -> None:
     await async_register_card(hass)
     await async_unregister_card(hass)
+
+
+CARD_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "custom_components"
+    / "doorstep"
+    / "www"
+    / "doorstep-parcels-card.js"
+)
+
+_CARD_HARNESS = """
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const [cardPath, urlsJson] = process.argv.slice(1);
+const urls = JSON.parse(urlsJson);
+const registry = new Map();
+
+class HTMLElement {
+  attachShadow() {
+    this.shadowRoot = { replaceChildren() {} };
+  }
+}
+
+const context = {
+  HTMLElement,
+  URL,
+  Intl,
+  navigator: { language: "en" },
+  window: {},
+  customElements: {
+    get: (name) => registry.get(name),
+    define: (name, cls) => registry.set(name, cls),
+  },
+  document: {
+    createElement: (tag) => ({
+      tagName: tag,
+      children: [],
+      append(...items) {
+        this.children.push(...items);
+      },
+    }),
+  },
+};
+
+vm.runInNewContext(fs.readFileSync(cardPath, "utf8"), context);
+const Card = registry.get("doorstep-parcels-card");
+const card = new Card();
+
+const results = urls.map((tracking_url) => {
+  const row = card._parcel({
+    tracking_number: "JD2",
+    status: "on_its_way",
+    carrier: "dhl",
+    description: null,
+    merchant: null,
+    tracking_url,
+    expected_arrival: null,
+    overdue: false,
+    delivered_at: null,
+    pickup: null,
+  });
+  return {
+    tag: row.tagName,
+    href: row.href ?? null,
+    target: row.target ?? null,
+    rel: row.rel ?? null,
+  };
+});
+
+process.stdout.write(JSON.stringify(results));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_card_only_links_http_and_https_tracking_urls() -> None:
+    cases = [
+        (
+            "https://www.dhl.com/en/express/tracking.html?AWB=JD2",
+            "https://www.dhl.com/en/express/tracking.html?AWB=JD2",
+        ),
+        ("http://example.com/track", "http://example.com/track"),
+        ("HTTPS://EXAMPLE.COM/Track", "https://example.com/Track"),
+        ("javascript:alert(1)", None),
+        ("JAVASCRIPT:alert(1)", None),
+        ("  javascript:alert(1)", None),
+        ("java\nscript:alert(1)", None),
+        ("data:text/html,<script>alert(1)</script>", None),
+        ("vbscript:msgbox(1)", None),
+        ("file:///etc/passwd", None),
+        ("/relative/path", None),
+        ("//evil.example/track", None),
+        ("not a url", None),
+        ("http://", None),
+        ("https:", None),
+        ("", None),
+        (None, None),
+    ]
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            _CARD_HARNESS,
+            str(CARD_PATH),
+            json.dumps([u for u, _ in cases]),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    results = json.loads(proc.stdout)
+
+    expected = [
+        {
+            "tag": "a" if href is not None else "div",
+            "href": href,
+            "target": "_blank" if href is not None else None,
+            "rel": "noopener noreferrer" if href is not None else None,
+        }
+        for _, href in cases
+    ]
+    assert results == expected

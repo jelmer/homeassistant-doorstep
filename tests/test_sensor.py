@@ -280,3 +280,52 @@ async def test_sensors_are_unavailable_while_doorstep_is_down(
     state = hass.states.get("sensor.doorstep_in_transit")
     assert state is not None
     assert state.state == "2"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "https://www.dhl.com/en/express/tracking.html?AWB=JD2",
+            "https://www.dhl.com/en/express/tracking.html?AWB=JD2",
+        ),
+        ("http://example.com/track?next=a%2Fb", "http://example.com/track?next=a%2Fb"),
+        ("HTTPS://example.com/track", "HTTPS://example.com/track"),
+        ("javascript:alert(1)", None),
+        ("JAVASCRIPT:alert(1)", None),
+        ("  javascript:alert(1)", None),
+        ("java\nscript:alert(1)", None),
+        ("https://example.com/\nfoo", None),
+        ("data:text/html,<script>alert(1)</script>", None),
+        ("file:///etc/passwd", None),
+        ("/relative/path", None),
+        ("//evil.example/track", None),
+        ("http:", None),
+        ("https://", None),
+        ("http:///path", None),
+        ("http://[::1", None),
+        ("http://example.com:notaport", None),
+        ("", None),
+    ],
+)
+async def test_only_http_and_https_tracking_urls_appear_in_attributes(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tick: Callable[[], Awaitable[None]],
+    config_entry: MockConfigEntry,
+    raw: str,
+    expected: str | None,
+) -> None:
+    mock_api(
+        aioclient_mock,
+        {
+            "current": [parcel_json("JD2", "OnItsWay", tracking_url=raw)],
+            "previous": [],
+        },
+    )
+
+    await tick()
+
+    state = hass.states.get("sensor.doorstep_in_transit")
+    assert state is not None
+    assert [p["tracking_url"] for p in state.attributes["parcels"]] == [expected]
