@@ -57,7 +57,7 @@
           "expose_pickup_code": "Expose pickup codes"
         },
         "data_description": {
-          "expose_pickup_code": "Include the code that opens a parcel locker in the attributes of the sensors and of the parcel update event. Every user of this Home Assistant can read those, and the event's attributes are kept in the recorder."
+          "expose_pickup_code": "Include the code that opens a parcel locker in the attributes of the sensors and of the parcel update event, and in what the refresh parcel action returns. Every user of this Home Assistant can read those attributes, and the event's attributes are kept in the recorder."
         }
       }
     }
@@ -143,7 +143,7 @@
     },
     "refresh_parcel": {
       "name": "Refresh parcel",
-      "description": "Has doorstep ask the carrier about a parcel now rather than at its next polling round. Returns doorstep's outcome and the parcel's record.",
+      "description": "Has doorstep ask the carrier about a parcel now rather than at its next polling round. Returns doorstep's outcome and the parcel's record, without pickup codes unless those are exposed.",
       "fields": {
         "config_entry_id": {
           "name": "Doorstep instance",

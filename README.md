@@ -120,7 +120,8 @@ your resources in YAML, add it yourself:
 | `doorstep.remove_parcel` | Delete a parcel's record, history included |
 
 All three take a `tracking_number`, and a `config_entry_id` that is only
-needed when more than one doorstep is set up.
+needed when more than one doorstep is set up. Only administrators can call
+them; automations and scripts can too, as those do not run as a user.
 
 `add_parcel` also takes an optional `carrier`, `description` and
 `postcode`. The carrier is the id doorstep knows it by, such as `dhl`,
@@ -134,7 +135,8 @@ against mailsift filing the same parcel at the same moment.
 
 `refresh_parcel` returns doorstep's `outcome` (`updated`, `unchanged`,
 `no_record`, `no_carrier`, `carrier_not_configured` or `postcode_required`)
-and the parcel's record as it is afterwards:
+and the parcel's record as it is afterwards. Pickup codes are left out of
+that record unless "Expose pickup codes" is on for the entry:
 
     actions:
       - action: doorstep.refresh_parcel
@@ -184,7 +186,8 @@ stays out of Home Assistant's state. "Expose pickup codes" under
 "Configure" on the integration's entry adds it as `code` to the `pickup`
 of each parcel, in the `parcels` attribute of the sensors and in the
 attributes of the parcel update event. The dashboard card then shows it
-too.
+too, and `doorstep.refresh_parcel` returns the parcel's record with its
+codes in.
 
 With the option on:
 
