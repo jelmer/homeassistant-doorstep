@@ -9,20 +9,38 @@ import pytest
 import voluptuous as vol
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import CONF_URL
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers.service import async_get_all_descriptions
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 from yarl import URL
 
-from custom_components.doorstep.const import DOMAIN
+from custom_components.doorstep.const import CONF_EXPOSE_PICKUP_CODE, DOMAIN
 
 from . import BASE_URL, PARCELS, mock_api, parcel_json
 
 NEW9_URL = f"{BASE_URL}/api/parcel/NEW9"
 TQ1_URL = f"{BASE_URL}/api/parcel/TQ1"
 TQ1_RECORD = {"@type": "ParcelDelivery", "trackingNumber": "TQ1"}
+TQ1_LOCKER_RECORD = {
+    **TQ1_RECORD,
+    "deliveryStatus": "ReadyForPickup",
+    "history": [
+        {"seen_at": "2026-10-03T09:00:00+00:00", "deliveryStatus": "OnItsWay"},
+        {
+            "@type": "DeliveryEvent",
+            "seen_at": "2026-10-04T09:00:00+00:00",
+            "deliveryStatus": "ReadyForPickup",
+            "location": "Locker 12",
+            "accessCode": "A7Q29",
+        },
+    ],
+}
 
 
 def _writes(aioclient_mock: AiohttpClientMocker) -> list[tuple[str, URL, Any]]:
@@ -239,6 +257,107 @@ async def test_refresh_parcel_returns_what_doorstep_made_of_it(
 
     assert response == {"outcome": "updated", "parcel": TQ1_RECORD}
     assert _writes(aioclient_mock) == [("POST", URL(f"{TQ1_URL}/refresh"), None)]
+
+
+async def test_refresh_parcel_leaves_the_pickup_code_out(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    aioclient_mock.post(
+        f"{TQ1_URL}/refresh", json={"outcome": "updated", "parcel": TQ1_LOCKER_RECORD}
+    )
+
+    response = await hass.services.async_call(
+        DOMAIN,
+        "refresh_parcel",
+        {"tracking_number": "TQ1"},
+        blocking=True,
+        return_response=True,
+    )
+
+    assert response == {
+        "outcome": "updated",
+        "parcel": {
+            "@type": "ParcelDelivery",
+            "trackingNumber": "TQ1",
+            "deliveryStatus": "ReadyForPickup",
+            "history": [
+                {"seen_at": "2026-10-03T09:00:00+00:00", "deliveryStatus": "OnItsWay"},
+                {
+                    "@type": "DeliveryEvent",
+                    "seen_at": "2026-10-04T09:00:00+00:00",
+                    "deliveryStatus": "ReadyForPickup",
+                    "location": "Locker 12",
+                },
+            ],
+        },
+    }
+
+
+async def test_refresh_parcel_returns_the_pickup_code_when_asked_to(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_EXPOSE_PICKUP_CODE: True}
+    )
+    await hass.async_block_till_done()
+    aioclient_mock.post(
+        f"{TQ1_URL}/refresh", json={"outcome": "updated", "parcel": TQ1_LOCKER_RECORD}
+    )
+
+    response = await hass.services.async_call(
+        DOMAIN,
+        "refresh_parcel",
+        {"tracking_number": "TQ1"},
+        blocking=True,
+        return_response=True,
+    )
+
+    assert response == {"outcome": "updated", "parcel": TQ1_LOCKER_RECORD}
+
+
+@pytest.mark.parametrize("action", ["add_parcel", "refresh_parcel", "remove_parcel"])
+async def test_actions_are_refused_to_a_user_who_is_not_an_administrator(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    hass_read_only_user: MockUser,
+    action: str,
+) -> None:
+    aioclient_mock.clear_requests()
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            action,
+            {"tracking_number": "TQ1"},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+
+    assert aioclient_mock.mock_calls == []
+
+
+async def test_actions_are_open_to_an_administrator(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    hass_admin_user: MockUser,
+) -> None:
+    aioclient_mock.delete(TQ1_URL, status=204)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "remove_parcel",
+        {"tracking_number": "TQ1"},
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+
+    assert _writes(aioclient_mock) == [("DELETE", URL(TQ1_URL), None)]
 
 
 async def test_remove_parcel_deletes_the_record_and_refreshes(
