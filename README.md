@@ -146,10 +146,11 @@ and the parcel's record as it is afterwards:
 
 ### HACS
 
-1. Add this repository as a custom repository in HACS, with the category
-   "Integration"
-2. Install "Doorstep"
-3. Restart Home Assistant
+1. Search for "Doorstep" in HACS and install it
+2. Restart Home Assistant
+
+If it does not show up in the search, add this repository as a custom
+repository in HACS first, with the category "Integration".
 
 ### Manual
 
