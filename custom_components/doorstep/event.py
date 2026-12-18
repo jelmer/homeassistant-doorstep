@@ -10,7 +10,7 @@ from homeassistant.helpers.storage import Store
 from .api import DeliveryStatus, Parcels
 from .const import DOMAIN
 from .coordinator import DoorstepConfigEntry, DoorstepCoordinator
-from .entity import DoorstepEntity, parcel_attributes
+from .entity import DoorstepEntity
 
 STORAGE_VERSION = 1
 SAVE_DELAY = 1
@@ -85,7 +85,7 @@ class ParcelEvent(DoorstepEntity, EventEntity):
                 continue
             self._trigger_event(
                 parcel.status.value,
-                {**parcel_attributes(parcel), "previous_status": before},
+                {**self._parcel_attributes(parcel), "previous_status": before},
             )
             self.async_write_ha_state()
         statuses = _statuses(parcels)

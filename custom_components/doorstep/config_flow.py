@@ -10,8 +10,10 @@ from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigFlow,
     ConfigFlowResult,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -26,7 +28,8 @@ from .api import (
     DoorstepConnectionError,
     DoorstepResponseError,
 )
-from .const import DOMAIN
+from .const import CONF_EXPOSE_PICKUP_CODE, DOMAIN
+from .coordinator import DoorstepConfigEntry
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 URL_SCHEMA = vol.Schema(
@@ -41,6 +44,9 @@ CREDENTIALS_SCHEMA = vol.Schema(
         vol.Required(CONF_USERNAME): str,
         vol.Optional(CONF_PASSWORD): PASSWORD_SELECTOR,
     }
+)
+OPTIONS_SCHEMA = vol.Schema(
+    {vol.Required(CONF_EXPOSE_PICKUP_CODE, default=False): bool}
 )
 
 
@@ -78,6 +84,14 @@ class DoorstepConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for doorstep."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: DoorstepConfigEntry,
+    ) -> DoorstepOptionsFlow:
+        """Return the flow that changes an entry's options."""
+        return DoorstepOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -181,3 +195,20 @@ class DoorstepConfigFlow(ConfigFlow, domain=DOMAIN):
             return "invalid_response"
         data[CONF_URL] = client.url
         return None
+
+
+class DoorstepOptionsFlow(OptionsFlowWithReload):
+    """Handle the options of a doorstep entry."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask what to expose."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, self.config_entry.options
+            ),
+        )

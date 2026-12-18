@@ -49,6 +49,19 @@
       "reauth_successful": "The credentials have been updated."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Doorstep options",
+        "data": {
+          "expose_pickup_code": "Expose pickup codes"
+        },
+        "data_description": {
+          "expose_pickup_code": "Include the code that opens a parcel locker in the attributes of the sensors and of the parcel update event. Every user of this Home Assistant can read those, and the event's attributes are kept in the recorder."
+        }
+      }
+    }
+  },
   "entity": {
     "event": {
       "parcel": {

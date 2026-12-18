@@ -31,9 +31,13 @@ merchant, tracking URL, expected arrival date and delivery time. That
 attribute is kept out of the recorder.
 
 A parcel waiting to be collected also has a `pickup` with its `location`,
-collection `code`, `available_from` and `available_through`. This needs a
-doorstep that reports pickups in `/api/parcels`; with an older one
-"Awaiting collection" stays at zero.
+`available_from` and `available_through`. This needs a doorstep that
+reports pickups in `/api/parcels`; with an older one "Awaiting collection"
+stays at zero.
+
+The `code` that opens the locker is left out unless you turn on "Expose
+pickup codes" under "Configure" on the integration's entry. See
+[Pickup codes](#pickup-codes) for what that exposes.
 
 doorstep shows a parcel as `Unknown` once it has gone a long time without
 news, and such a parcel never leaves its "in transit" list. Here those are
@@ -142,10 +146,11 @@ and the parcel's record as it is afterwards:
 
 ### HACS
 
-1. Add this repository as a custom repository in HACS, with the category
-   "Integration"
-2. Install "Doorstep"
-3. Restart Home Assistant
+1. Search for "Doorstep" in HACS and install it
+2. Restart Home Assistant
+
+If it does not show up in the search, add this repository as a custom
+repository in HACS first, with the category "Integration".
 
 ### Manual
 
@@ -169,7 +174,27 @@ left empty otherwise. When they stop being accepted Home Assistant asks
 for new ones.
 
 The diagnostics download for the entry holds what the last poll fetched,
-with tracking numbers, tracking URLs, descriptions and merchants redacted.
+with tracking numbers, tracking URLs, descriptions, merchants, pickup
+locations and pickup codes redacted.
+
+### Pickup codes
+
+A pickup code opens the locker with the parcel in it, so by default it
+stays out of Home Assistant's state. "Expose pickup codes" under
+"Configure" on the integration's entry adds it as `code` to the `pickup`
+of each parcel, in the `parcels` attribute of the sensors and in the
+attributes of the parcel update event. The dashboard card then shows it
+too.
+
+With the option on:
+
+- every user of the Home Assistant instance can read the code, whether or
+  not they are an administrator, as can anything else with access to
+  states: automations, templates, other integrations and API tokens
+- the parcel update event's attributes are written to the recorder, so the
+  code of a parcel that was waiting when its status changed stays in the
+  history until the recorder purges it, 10 days by default. The sensors'
+  `parcels` attribute is not recorded.
 
 ## Development
 

@@ -11,6 +11,8 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.doorstep.const import CONF_EXPOSE_PICKUP_CODE
+
 from . import BASE_URL, PARCELS, mock_api, parcel_json
 
 JD2 = {
@@ -239,7 +241,46 @@ async def test_awaiting_collection_lists_where_and_until_when(
     assert [
         (parcel["tracking_number"], parcel["pickup"])
         for parcel in state.attributes["parcels"]
-    ] == [("3SXYZ", pickup)]
+    ] == [
+        (
+            "3SXYZ",
+            {
+                "location": "Bruna Amsterdam CS",
+                "available_from": None,
+                "available_through": "2026-10-11T22:00:00+00:00",
+            },
+        )
+    ]
+
+
+async def test_awaiting_collection_lists_the_code_when_asked_to(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    pickup = {
+        "location": "Bruna Amsterdam CS",
+        "code": "O3SXYZ",
+        "available_from": None,
+        "available_through": "2026-10-11T22:00:00+00:00",
+    }
+    mock_api(
+        aioclient_mock,
+        {
+            "current": [parcel_json("3SXYZ", "OutForDelivery", pickup=pickup)],
+            "previous": [],
+        },
+    )
+
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_EXPOSE_PICKUP_CODE: True}
+    )
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get("sensor.doorstep_awaiting_collection")
+    assert state is not None
+    assert [parcel["pickup"] for parcel in state.attributes["parcels"]] == [pickup]
 
 
 async def test_sensors_follow_doorstep(
