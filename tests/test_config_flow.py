@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from unittest.mock import patch
 
 import aiohttp
 import pytest
@@ -15,7 +16,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.doorstep.config_flow import normalise_url
-from custom_components.doorstep.const import DOMAIN
+from custom_components.doorstep.const import CONF_EXPOSE_PICKUP_CODE, DOMAIN
 
 from . import BASE_URL, STATS, mock_api
 
@@ -352,3 +353,25 @@ async def test_refused_credentials_while_running_ask_for_new_ones(
         CONF_PASSWORD: "secret",
     }
     assert config_entry.state is ConfigEntryState.LOADED
+
+
+async def test_options_turn_on_pickup_codes_and_reload(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    assert config_entry.options == {}
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+
+    with patch(
+        "custom_components.doorstep.async_setup_entry", return_value=True
+    ) as setup:
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_EXPOSE_PICKUP_CODE: True}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options == {CONF_EXPOSE_PICKUP_CODE: True}
+    assert len(setup.mock_calls) == 1

@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import DeliveryStatus, Parcel, Parcels, Stats
 from .coordinator import DoorstepConfigEntry, DoorstepCoordinator
-from .entity import DoorstepEntity, parcel_attributes
+from .entity import DoorstepEntity
 
 UNIT_PARCELS = "parcels"
 
@@ -165,7 +165,9 @@ class ParcelListSensor(DoorstepEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the matching parcels."""
-        return {"parcels": [parcel_attributes(parcel) for parcel in self._parcels]}
+        return {
+            "parcels": [self._parcel_attributes(parcel) for parcel in self._parcels]
+        }
 
 
 class StatsSensor(DoorstepEntity, SensorEntity):

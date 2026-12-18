@@ -18,6 +18,8 @@ from homeassistant.helpers.event import async_track_state_change_event
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.doorstep.const import CONF_EXPOSE_PICKUP_CODE
+
 from . import BASE_URL, ENTRY_ID, PARCELS, mock_api, parcel_json
 
 ENTITY_ID = "event.doorstep_parcel_update"
@@ -326,3 +328,56 @@ async def test_removing_the_entry_forgets_the_stored_statuses(
     await hass.async_block_till_done()
 
     assert STORAGE_KEY not in hass_storage
+
+
+PICKUP = {
+    "location": "Bruna Amsterdam CS",
+    "code": "O3SXYZ",
+    "available_from": None,
+    "available_through": "2026-10-11T22:00:00+00:00",
+}
+WAITING = {
+    "current": [parcel_json("3SXYZ", "OutForDelivery", pickup=PICKUP)],
+    "previous": [],
+}
+
+
+async def test_the_pickup_code_is_left_out_of_the_event(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tick: Callable[[], Awaitable[None]],
+    config_entry: MockConfigEntry,
+) -> None:
+    mock_api(aioclient_mock, WAITING)
+
+    await tick()
+
+    state = hass.states.get(ENTITY_ID)
+    assert state is not None
+    assert state.attributes["tracking_number"] == "3SXYZ"
+    assert state.attributes["pickup"] == {
+        "location": "Bruna Amsterdam CS",
+        "available_from": None,
+        "available_through": "2026-10-11T22:00:00+00:00",
+    }
+
+
+async def test_the_pickup_code_is_in_the_event_when_asked_to(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tick: Callable[[], Awaitable[None]],
+    config_entry: MockConfigEntry,
+) -> None:
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_EXPOSE_PICKUP_CODE: True}
+    )
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    mock_api(aioclient_mock, WAITING)
+
+    await tick()
+
+    state = hass.states.get(ENTITY_ID)
+    assert state is not None
+    assert state.attributes["tracking_number"] == "3SXYZ"
+    assert state.attributes["pickup"] == PICKUP
